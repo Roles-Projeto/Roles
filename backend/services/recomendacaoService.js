@@ -219,7 +219,8 @@ async function obterRecomendacoes({ usuarioId, latitude = null, longitude = null
   // 5.2 - busca eventos futuros candidatos (mesmo filtro de data que
   //       o listarEventos do eventosController.js já usa)
   const sqlEventos = `
-    SELECT id, nome, categoria, latitude, longitude, data_inicio
+    SELECT id, nome, categoria, latitude, longitude, data_inicio,
+           imagem, local_nome, cidade, estado
     FROM eventos
     WHERE data_inicio >= NOW()
       AND status_aprovacao = 'aprovado'
@@ -240,7 +241,7 @@ async function obterRecomendacoes({ usuarioId, latitude = null, longitude = null
 
     const scoreFinal = scoreComportamento * PESO_COMPORTAMENTO + scoreDistancia * PESO_DISTANCIA;
 
-    return { ...evento, distanciaKm, scoreFinal };
+    return { ...evento, distanciaKm, scoreComportamento, scoreFinal };
   });
 
   // 5.4 - ordena do maior score pro menor e corta no limite pedido

@@ -470,7 +470,36 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  if (searchInput) searchInput.addEventListener("input", aplicarFiltros);
+   // ADICIONADO: registra a busca para o sistema de recomendação.
+  // Grava uma vez, 1,5 s depois que a pessoa para de digitar, com no
+  // mínimo 3 letras e só para usuário logado (evita "s", "sh", "sho"...).
+  let timerBusca = null;
+  let ultimaBuscaRegistrada = "";
+
+   function registrarBusca(termo) {
+    const userId = localStorage.getItem("userId");
+    const texto = (termo || "").trim();
+    if (!userId || texto.length < 3 || texto === ultimaBuscaRegistrada) return;
+    ultimaBuscaRegistrada = texto;
+
+    fetch(`${API_BASE}/recomendacoes/interacoes`, {
+      method: "POST",
+            headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        usuarioId: userId,
+        tipo: "busca",
+        termoBusca: texto
+      })
+    }).catch(() => { });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", aplicarFiltros);
+    searchInput.addEventListener("input", () => {
+      clearTimeout(timerBusca);
+      timerBusca = setTimeout(() => registrarBusca(searchInput.value), 1500);
+    });
+  }
 
   if (pillsContainer) {
     pillsContainer.addEventListener("click", e => {

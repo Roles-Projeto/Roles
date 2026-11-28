@@ -40,12 +40,96 @@ function query(sql, params = []) {
   });
 }
 
+// ------------------------------------------------------------
+// Categorias escritas com maiúsculas/minúsculas diferentes
+// ("Sertanejo" e "sertanejo") são tratadas como a mesma.
+// ------------------------------------------------------------
+function normalizarCategoria(categoria) {
+  return String(categoria || '').trim().toLowerCase();
+}
+
+// Junta linhas { categoria, total } que só diferem na grafia.
+// Devolve quantas categorias distintas existem e, quando só há
+// uma, a grafia mais usada nos eventos.
+function agruparCategorias(linhas) {
+  const grupos = new Map();
+  for (const linha of linhas) {
+    const chave = normalizarCategoria(linha.categoria);
+    const total = Number(linha.total) || 0;
+    const grupo = grupos.get(chave) || { categoria: linha.categoria, maiorTotal: -1 };
+    if (total > grupo.maiorTotal) {
+      grupo.categoria = linha.categoria;
+      grupo.maiorTotal = total;
+    }
+    grupos.set(chave, grupo);
+  }
+  const lista = [...grupos.values()];
+  return {
+    quantidade: lista.length,
+    categoria: lista.length === 1 ? lista[0].categoria : null
+  };
+}
+
+// ------------------------------------------------------------
+// Descobre a categoria de uma busca. Só devolve categoria quando
+// a correspondência é inequívoca; termos genéricos (ex.: "show"),
+// que aparecem em várias categorias, ficam sem categoria.
+//   1) o termo é exatamente o nome de uma categoria
+//   2) o termo aparece no nome de uma categoria (só uma bate)
+//   3) o termo aparece no nome de eventos de uma única categoria
+// ------------------------------------------------------------
+async function descobrirCategoriaDaBusca(termoBusca) {
+  const termo = termoBusca.trim();
+  const padrao = `%${termo}%`;
+  const base = `
+    SELECT categoria, COUNT(*) AS total
+      FROM eventos
+     WHERE categoria IS NOT NULL
+       AND status_aprovacao = 'aprovado'
+  `;
+  const fim = ' GROUP BY categoria';
+
+  // 1) categoria com nome exatamente igual ao termo
+  let r = agruparCategorias(
+    await query(`${base} AND LOWER(TRIM(categoria)) = LOWER(?) ${fim}`, [termo])
+  );
+  if (r.quantidade === 1) return r.categoria;
+
+  // 2) termo contido no nome da categoria
+  r = agruparCategorias(await query(`${base} AND categoria ILIKE ? ${fim}`, [padrao]));
+  if (r.quantidade === 1) return r.categoria;
+  if (r.quantidade > 1) return null; // ambíguo
+
+  // 3) termo contido no nome do evento
+  r = agruparCategorias(await query(`${base} AND nome ILIKE ? ${fim}`, [padrao]));
+  if (r.quantidade === 1) return r.categoria;
+
+  return null;
+}
+
 // ============================================================
 // 1) REGISTRAR INTERAÇÃO (chame isso no clique/busca do usuário)
+//
+//    - tipo "clique": categoria deve vir preenchida pelo front.
+//    - tipo "busca": a categoria é descoberta aqui por
+//      descobrirCategoriaDaBusca. Se não houver correspondência
+//      clara, a busca é gravada sem categoria (não pontua, porque
+//      não dá pra adivinhar o interesse).
 // ============================================================
 async function registrarInteracao({ usuarioId, eventoId = null, tipo, categoria = null, termoBusca = null }) {
   if (!usuarioId || !tipo) {
     throw new Error('registrarInteracao: usuarioId e tipo são obrigatórios');
+  }
+
+  if (tipo === 'busca') {
+    termoBusca = (termoBusca || '').trim().slice(0, 150);
+    if (!termoBusca) {
+      throw new Error('registrarInteracao: termoBusca vazio');
+    }
+
+    if (!categoria) {
+      categoria = await descobrirCategoriaDaBusca(termoBusca);
+    }
   }
 
   const sql = `
@@ -122,7 +206,14 @@ function calcularDistanciaKm(lat1, lon1, lat2, lon2) {
 // ============================================================
 async function obterRecomendacoes({ usuarioId, latitude = null, longitude = null, raioKm = RAIO_KM_PADRAO, limite = 10 }) {
   // 5.1 - pega preferências do usuário (categorias que ele mais interage)
-  const preferencias = await calcularPreferencias(usuarioId);
+  const preferenciasBrutas = await calcularPreferencias(usuarioId);
+
+  // Junta "Sertanejo" e "sertanejo" na mesma categoria
+  const preferencias = {};
+  for (const [categoria, peso] of Object.entries(preferenciasBrutas)) {
+    const chave = normalizarCategoria(categoria);
+    preferencias[chave] = (preferencias[chave] || 0) + peso;
+  }
   const maiorPeso = Math.max(1, ...Object.values(preferencias)); // evita divisão por 0
 
   // 5.2 - busca eventos futuros candidatos (mesmo filtro de data que
@@ -131,12 +222,13 @@ async function obterRecomendacoes({ usuarioId, latitude = null, longitude = null
     SELECT id, nome, categoria, latitude, longitude, data_inicio
     FROM eventos
     WHERE data_inicio >= NOW()
+      AND status_aprovacao = 'aprovado'
   `;
   const eventos = await query(sqlEventos, []);
 
   // 5.3 - pontua cada evento
   const eventosComScore = eventos.map((evento) => {
-    const pesoCategoria = preferencias[evento.categoria] || 0;
+    const pesoCategoria = preferencias[normalizarCategoria(evento.categoria)] || 0;
     const scoreComportamento = pesoCategoria / maiorPeso;
 
     let scoreDistancia = 0.5; // neutro, caso não tenha geolocalização disponível

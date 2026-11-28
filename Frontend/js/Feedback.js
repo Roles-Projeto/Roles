@@ -32,11 +32,12 @@
 
   // Requisições que NÃO mostram aviso automático (a página já avisa por conta própria).
   // Sem prefixo: "o endereço contém o trecho". Com "$" no início: "o endereço termina com".
-  var IGNORAR_URLS = [
-    '/api/chat',          // chat do assistente (um POST a cada mensagem)
-    '/contato',           // tela de contato já tem toast próprio
-    '/upload-imagem',     // upload de imagem é só uma etapa interna da publicação
-    '$/estabelecimentos'  // criar estabelecimento já avisa via alert (que vira aviso)
+    var IGNORAR_URLS = [
+    '/api/chat',                  // chat do assistente (um POST a cada mensagem)
+    '/contato',                   // tela de contato já tem toast próprio
+    '/upload-imagem',             // upload de imagem é só uma etapa interna da publicação
+    '$/estabelecimentos',         // criar estabelecimento já avisa via alert (que vira aviso)
+    '/recomendacoes/interacoes'   // registro de buscas e cliques do motor de recomendação (silencioso)
   ];
 
   // Mensagem de sucesso específica por endereço (usada quando a API não devolve texto)

@@ -309,25 +309,42 @@ async function enviarEmailCandidatura(dados, curriculo) {
 // EMAIL DE INGRESSO ACABANDO / ESGOTADO (para o organizador do evento)
 //
 // dados: { emailDono, nomeDono, nomeEvento, nomeIngresso,
-//          nivel ("acabando" | "esgotado"), restante, total }
+//          nivel ("oitenta" | "restam_5".."restam_1" | "esgotado"),
+//          restante, total, percentual }
+//
+// - oitenta  : passou de 80% vendido (mensagem animada)
+// - restam_N : poucas unidades restantes (alerta)
+// - esgotado : capacidade máxima atingida (mensagem de parabéns)
 //
 // O link do dashboard usa APP_URL (variável de ambiente). Se não existir,
 // cai no endereço de produção.
 // ════════════════════════════════════════
 async function enviarEmailIngressoAcabando(dados) {
-    const { emailDono, nomeDono, nomeEvento, nomeIngresso, nivel, restante, total } = dados;
+    const { emailDono, nomeDono, nomeEvento, nomeIngresso, nivel, restante, total, percentual } = dados;
     if (!emailDono) return;
 
     const esgotado = nivel === "esgotado";
+    const oitenta  = nivel === "oitenta";
     const appUrl = (process.env.APP_URL || "https://projeto-integrador-roles-271b.onrender.com").replace(/\/+$/, "");
     const linkDashboard = `${appUrl}/frontend/dashboard/dashboard.html`;
 
-    const cor      = esgotado ? "#c0392b" : "#e67e22";
-    const fundo    = esgotado ? "#fdecea" : "#fff4e5";
-    const titulo   = esgotado ? "Ingresso esgotado" : "Ingresso acabando";
-    const resumo   = esgotado
-        ? `Todas as ${esc(total)} unidades foram vendidas. Este ingresso não está mais disponível para compra.`
+    const cor    = esgotado ? "#27ae60" : oitenta ? "#6c2bd9" : "#e67e22";
+    const fundo  = esgotado ? "#eafaf1" : oitenta ? "#f5f0ff" : "#fff4e5";
+    const titulo = esgotado ? "Ingressos esgotados! 🎉"
+                 : oitenta  ? "Seu evento está bombando!"
+                 : "Ingresso acabando";
+
+    const resumo = esgotado
+        ? `<strong>Parabéns!</strong> Todos os ${esc(total)} ingressos foram vendidos e seu evento atingiu a <strong>capacidade máxima</strong>. É a prova de que o público está de olho no seu trabalho: seu evento vai ser um sucesso! Aproveite cada momento, você merece. 🎉`
+        : oitenta
+        ? `Que notícia boa! <strong>${esc(percentual)}%</strong> dos ingressos já foram vendidos (restam ${esc(restante)} de ${esc(total)}). Seu evento está bombando!`
         : `Restam apenas <strong>${esc(restante)}</strong> de ${esc(total)} unidades. Se quiser vender mais, você pode aumentar a quantidade no dashboard.`;
+
+    const statusLinha = esgotado
+        ? "Esgotado: capacidade máxima atingida!"
+        : oitenta
+        ? `${esc(percentual)}% vendido (restam ${esc(restante)} de ${esc(total)})`
+        : `Restam ${esc(restante)} de ${esc(total)}`;
 
     const html = wrapper(`
       ${cabecalho("Aviso", titulo)}
@@ -340,9 +357,7 @@ async function enviarEmailIngressoAcabando(dados) {
         <div style="background:${fundo};border-left:4px solid ${cor};border-radius:8px;padding:20px;">
           <p style="margin:0 0 8px;font-size:18px;font-weight:700;color:#1a1a2e;">${esc(nomeEvento)}</p>
           <p style="margin:0 0 6px;font-size:14px;color:#555;"><strong>Ingresso:</strong> ${esc(nomeIngresso)}</p>
-          <p style="margin:0;font-size:14px;color:${cor};font-weight:700;">
-            ${esgotado ? "Esgotado" : `Restam ${esc(restante)} de ${esc(total)}`}
-          </p>
+          <p style="margin:0;font-size:14px;color:${cor};font-weight:700;">${statusLinha}</p>
         </div>
       </td></tr>
 
@@ -356,17 +371,23 @@ async function enviarEmailIngressoAcabando(dados) {
       ${rodape()}
     `);
 
+    const assunto = esgotado
+        ? `🎉 Esgotou! ${umaLinha(nomeEvento)} atingiu a capacidade máxima`
+        : oitenta
+        ? `Seu evento está bombando: ${umaLinha(nomeIngresso)} - ${umaLinha(nomeEvento)}`
+        : `Ingresso acabando (restam ${restante}): ${umaLinha(nomeIngresso)} - ${umaLinha(nomeEvento)}`;
+
     await transporter.sendMail({
         from:    `"Rolês Eventos" <${process.env.EMAIL_USER}>`,
         to:      emailDono,
-        subject: `${esgotado ? "Esgotou" : "Ingresso acabando"}: ${umaLinha(nomeIngresso)} - ${umaLinha(nomeEvento)}`,
+        subject: assunto,
         html,
         attachments: [
             { filename: "logo.png", path: LOGO_PATH, cid: "logo_roles" }
         ]
     });
 
-    console.log(`E-mail de ingresso ${nivel} enviado para ${emailDono}`);
+    console.log(`E-mail de ingresso (${nivel}) enviado para ${emailDono}`);
 }
 
 module.exports = { enviarEmailIngresso, enviarEmailCandidatura, enviarEmailIngressoAcabando };

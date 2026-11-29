@@ -12,6 +12,8 @@ const MAX_POR_COMPRA = 10;
 const QUANTIDADE_HABILITADA = true;
 const MAX_VISIVEL_POR_SETOR = 2;     // ingressos mostrados por setor antes do "Ver mais"
 const LIMITE_DESCRICAO_CURTA = 320;  // acima disso a descrição fica recolhida com "Ler mais"
+const LIMITE_ULTIMAS_VAGAS = 80;     // % vendido a partir do qual a barra mostra "Últimas vagas"
+const INTERVALO_LOTACAO_MS = 30000;  // de quanto em quanto tempo a barra de lotação é atualizada
 
 /* ═══════════════════════════════════════════
    BENEFÍCIO DE BOAS-VINDAS (1ª e 2ª compra)
@@ -264,6 +266,64 @@ function atualizarCabecalhoPreco(ingressos) {
         valor.textContent = textoSituacaoGeral(statuses);
         por.textContent = '';
     }
+}
+
+/* ═══════════════════════════════════════════
+   LOTAÇÃO DO EVENTO (barra)
+   Usa os mesmos ingressos da lista, então sempre bate com "Restam apenas N".
+═══════════════════════════════════════════ */
+function calcularLotacao(ingressos) {
+    let total = 0;
+    let restantes = 0;
+    ingressos.forEach(i => {
+        total += Number(i.quantidade_total) || 0;
+        restantes += getDisponiveis(i);
+    });
+
+    const vendidos = Math.max(0, total - restantes);
+    const percentual = total > 0 ? Math.round((vendidos / total) * 100) : 0;
+
+    let nivel = 'normal';
+    if (total > 0 && restantes === 0) nivel = 'esgotado';
+    else if (percentual >= LIMITE_ULTIMAS_VAGAS) nivel = 'ultimas';
+
+    const rotulo = { normal: '', ultimas: 'Últimas vagas', esgotado: 'Esgotado' }[nivel];
+    const texto = nivel === 'esgotado'
+        ? `Todos os ${total} ingressos foram vendidos`
+        : `Restam ${restantes} de ${total} ingressos · ${percentual}% vendidos`;
+
+    return { total, restantes, vendidos, percentual, nivel, rotulo, texto };
+}
+
+function renderizarBarraLotacao(ingressos) {
+    const secao = document.getElementById('lotacao-evento');
+    if (!secao) return;
+
+    const l = calcularLotacao(ingressos);
+    if (l.total <= 0) {
+        secao.style.display = 'none';
+        return;
+    }
+
+    secao.style.display = '';
+    secao.dataset.nivel = l.nivel;
+    document.getElementById('lotacao-preenchimento').style.width = `${l.percentual}%`;
+    document.getElementById('lotacao-trilho').setAttribute('aria-valuenow', l.percentual);
+    document.getElementById('lotacao-selo').textContent = l.rotulo;
+    document.getElementById('lotacao-texto').textContent = l.texto;
+}
+
+// "Tempo real": reconsulta o evento de tempos em tempos (só com a aba visível)
+function iniciarAtualizacaoLotacao(eventoId) {
+    setInterval(async () => {
+        if (document.hidden) return;
+        try {
+            const res = await fetch(`${API_URL}/${eventoId}`);
+            if (!res.ok) return;
+            const evento = await res.json();
+            renderizarBarraLotacao(evento.ingressos || []);
+        } catch (_) { /* tenta de novo no próximo ciclo */ }
+    }, INTERVALO_LOTACAO_MS);
 }
 
 /* ═══════════════════════════════════════════
@@ -1064,6 +1124,10 @@ async function carregarDetalhesEvento() {
             : [{ titulo: 'Ingresso Geral', tipo: 'gratuito', valor: 0, quantidade_total: 100 }];
 
         atualizarCabecalhoPreco(ingressos);
+
+        // Barra de lotação (usa os ingressos reais do evento; sem ingressos, a barra some)
+        renderizarBarraLotacao(evento.ingressos || []);
+        iniciarAtualizacaoLotacao(eventId);
 
         // Seleciona por padrão o primeiro ingresso que estiver disponível
         const indiceSelecionado = ingressos.findIndex(i => getStatusVendaIngresso(i) === 'disponivel');

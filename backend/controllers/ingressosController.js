@@ -41,7 +41,7 @@ async function vendasDoDono(req, res) {
     }
 
     try {
-              const vendas = await db.query(`
+        const vendas = await db.query(`
             SELECT
                 p.id,
                 p.evento_id,
@@ -149,8 +149,8 @@ async function detalheEvento(req, res) {
 //  3. usuario_id vem do token quando existe (req.usuario); o do body só é
 //     usado enquanto a rota ainda não tem o middleware verificarToken
 //  4. erros com status (400/409) lançados dentro da transação viram resposta HTTP
-//  5. (branch 179) depois da compra, avisa o organizador se o tipo de
-//     ingresso estiver acabando ou esgotado
+//  5. (branch 179) depois da compra, avisa o organizador (80% vendido,
+//     restam 5 a 1 e esgotado) por push e e-mail
 // ====================================================================
 async function comprarIngresso(req, res) {
     const { evento_id, itens, forma_pagamento } = req.body;
@@ -333,6 +333,8 @@ async function comprarIngresso(req, res) {
         });
 
         // ── Aviso de ingresso acabando (branch 179) ──
+        // Avisa o organizador quando o tipo de ingresso passa de 80% vendido,
+        // quando restam 5, 4, 3, 2 ou 1 unidades e quando esgota.
         // Só compras que ocupam vaga (aprovado/cortesia) mudam o estoque.
         // Roda em segundo plano: se falhar, a compra já foi concluída e não é afetada.
         if (status_pagamento === "aprovado" || status_pagamento === "cortesia") {
@@ -822,6 +824,9 @@ async function criarTipoIngresso(req, res) {
 //  - o campo "tipo" é recalculado a partir do valor (pago/gratuito); o texto
 //    enviado pelo cliente é ignorado
 //  - limite_por_cpf null remove o limite (inclusive o limite_um_por_cpf antigo)
+//  - (branch 179) depois de salvar, reavalia os alertas de ingresso acabando:
+//    níveis que deixaram de valer (ex.: aumentou a quantidade) são liberados
+//    para o produtor voltar a receber os avisos
 // ====================================================
 async function atualizarTipoIngresso(req, res) {
     const usuarioId = req.usuario?.id;
@@ -913,6 +918,15 @@ async function atualizarTipoIngresso(req, res) {
                 id,
             ]
         );
+
+        // ── Alertas de ingresso acabando (branch 179) ──
+        // Se o produtor aumentou a quantidade, libera os avisos que deixaram de valer.
+        // Se falhar, a edição já foi salva e não é afetada.
+        try {
+            await require("../services/notificacaoService").reavaliarAlertasIngresso(id);
+        } catch (e) {
+            console.error("Erro ao reavaliar alertas de ingresso:", e.message);
+        }
 
         res.json({ mensagem: "Tipo de ingresso atualizado com sucesso." });
     } catch (err) {

@@ -388,8 +388,97 @@ document.addEventListener("DOMContentLoaded", () => {
     window.addEventListener('roles:cidade', () => {
         iniciarCarrossel();
         carregarEventosProximos();
+        carregarRecomendados();   // <- nova linha
     });
 
+
+        /* ==================================================
+    ============== RECOMENDADOS PARA VOCÊ ===============
+    ================================================== */
+
+    async function carregarRecomendados() {
+        const secao = document.getElementById('secaoRecomendados');
+        const grid  = document.getElementById('recomendadosGrid');
+        if (!secao || !grid) return;
+
+        secao.style.display = 'none';
+
+        const userId = localStorage.getItem('userId');
+        const token  = localStorage.getItem('token');
+        if (!userId || !token) return;
+
+        try {
+            const resp = await fetch(`${window.API_BASE}/recomendacoes/${userId}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            if (!resp.ok) return;
+
+            const json  = await resp.json();
+            const lista = Array.isArray(json) ? json : (json.recomendacoes || json.eventos || []);
+
+            const doGosto = filtrarPorCidade(
+                lista.filter(e => Number(e.scoreComportamento) > 0),
+                getCidadeSelecionada()
+            )
+                .sort((a, b) => Number(b.scoreComportamento) - Number(a.scoreComportamento))
+                .slice(0, 6);
+
+            if (doGosto.length === 0) return;
+
+            grid.innerHTML = "";
+
+            doGosto.forEach(evento => {
+                const dataBruta = evento.data_inicio || evento.data;
+                const data = dataBruta
+                    ? new Date(dataBruta).toLocaleDateString('pt-BR', {
+                        weekday: 'short', day: '2-digit', month: 'short'
+                      })
+                    : '';
+
+                const fallback = '/frontend/imagens/1\u00ba imagem cad.png';
+                let imagem = fallback;
+                if (evento.imagem) {
+                    imagem = evento.imagem.startsWith('http')
+                        ? evento.imagem
+                        : `${window.API_BASE}${evento.imagem.startsWith('/') ? '' : '/'}${evento.imagem}`;
+                }
+
+                const categoria = evento.categoria || evento.assunto || 'Evento';
+
+                const card = document.createElement('a');
+                card.href      = `/frontend/detalheseventos/detalheevento.html?id=${evento.id}`;
+                card.className = 'card-evento';
+                card.innerHTML = `
+                    <div class="evento-imagem-wrap">
+                        <img src="${imagem}" alt="${escapeHtml(evento.nome)}"
+                             onerror="this.onerror=null;this.src='${fallback}'">
+                        <span class="tag-evento">${escapeHtml(categoria)}</span>
+                    </div>
+                    <div class="evento-content">
+                        <h3>${escapeHtml(evento.nome)}</h3>
+                        <div class="evento-data-local">
+                            <p><i class="fas fa-calendar-alt"></i> ${data}</p>
+                        </div>
+                        <p class="evento-local">
+                            <i class="fas fa-map-marker-alt"></i>
+                            ${escapeHtml(evento.local_nome || '')}${evento.cidade ? ' \u2014 ' + escapeHtml(evento.cidade) : ''}
+                        </p>
+                        <p class="evento-motivo" style="font-size:.85rem;margin-top:6px;opacity:.85">
+                            <i class="fas fa-heart"></i> Porque você se interessou por ${escapeHtml(categoria)}
+                        </p>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+
+            secao.style.display = '';
+
+        } catch (err) {
+            console.error('Erro ao carregar recomendados:', err);
+        }
+    }
+
+    carregarRecomendados();
     /* ==================================================
     ================= LOCAIS POPULARES ==================
     ================================================== */

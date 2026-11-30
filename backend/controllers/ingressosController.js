@@ -357,7 +357,9 @@ async function comprarIngresso(req, res) {
             }))
         );
 
-        if (status_pagamento === "aprovado") {
+        // O e-mail com os ingressos (QR Code) sai em compra aprovada E em cortesia
+        // (quando o próprio produtor retira ingressos do seu evento).
+        if (status_pagamento === "aprovado" || status_pagamento === "cortesia") {
             try {
                 const { enviarEmailIngresso } = require("../services/emailService");
                 const [usuarioRows, eventoInfoRows] = await Promise.all([
@@ -382,6 +384,7 @@ async function comprarIngresso(req, res) {
                         taxaServico:     valor_total * 0.10,
                         totalPago:       valor_total * 1.10,
                         forma_pagamento: formaFinal,
+                        cortesia:        ehCortesia,
                         ingressos:       ingressosGerados,
                     }).catch(e => console.error("Erro ao enviar e-mail:", e.message));
                 }

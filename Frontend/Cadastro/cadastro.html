@@ -11,6 +11,9 @@
     <link rel="stylesheet" href="/Frontend/css/footer.css">
     <link rel="stylesheet" href="/Frontend/css/login.css">
     <link rel="stylesheet" href="/Frontend/css/cadastro.css">
+
+    <!-- Google Identity Services -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
     <header><div id="header-container"></div></header>
@@ -42,11 +45,11 @@
                     </div>
 
                     <!-- Google -->
+                    <div id="notificacaoGoogle" class="notificacao" role="alert"></div>
+
                     <div class="social-row">
-                        <button class="btn-social" id="btnGoogle">
-                            <img src="https://developers.google.com/identity/images/g-logo.png" class="social-icon" alt="Google">
-                            Cadastrar-se com Google
-                        </button>
+                        <!-- Botão oficial do Google (renderizado pelo cadastro.js) -->
+                        <div id="googleBtnContainer" style="display:flex;justify-content:center;width:100%;"></div>
                     </div>
 
                     <div class="or-divider">

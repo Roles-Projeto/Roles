@@ -157,12 +157,16 @@ async function detalheEvento(req, res) {
 
 // ====================================================================
 // COMPRAR INGRESSO
+//
+// Regras:
 //  1. quantidade validada (inteiro >= 1)
 //  2. ingresso numerado exige assento_ids (mesma quantidade) e vende os assentos
 //     RESERVADOS por quem compra, na mesma transação do pedido
 //  3. usuario_id vem do token quando existe (req.usuario); o do body só é
 //     usado enquanto a rota não tiver o middleware verificarToken
 //  4. erros com status (400/409) lançados dentro da transação viram resposta HTTP
+//  5. (branch 179) depois da compra, avisa o organizador (80% vendido,
+//     restam 5 a 1 e esgotado) por push e e-mail
 //  5. evento que ainda não foi aprovado por um admin não pode ter ingresso vendido
 //  6. Benefício de boas-vindas calculado e registrado no BACKEND:
 //     15% de desconto em 1 ingresso + taxa de serviço grátis nele, uma única vez
@@ -402,6 +406,24 @@ async function comprarIngresso(req, res) {
 
             return novoPedidoId;
         });
+
+        // ── Aviso de ingresso acabando (branch 179) ──
+        // Avisa o organizador quando o tipo de ingresso passa de 80% vendido,
+        // quando restam 5, 4, 3, 2 ou 1 unidades e quando esgota.
+        // Só compras que ocupam vaga (aprovado/cortesia) mudam o estoque.
+        // Roda em segundo plano: se falhar, a compra já foi concluída e não é afetada.
+        if (status_pagamento === "aprovado" || status_pagamento === "cortesia") {
+            try {
+                const { verificarIngressoAcabando } = require("../services/notificacaoService");
+                for (const d of detalhes) {
+                    verificarIngressoAcabando(d.tipo.id).catch(e =>
+                        console.error("Erro ao verificar ingresso acabando:", e.message)
+                    );
+                }
+            } catch (e) {
+                console.error("Erro ao carregar notificacaoService:", e.message);
+            }
+        }
 
         const ingressosGerados = detalhes.flatMap(d =>
             Array.from({ length: d.quantidade }, () => ({
@@ -895,6 +917,9 @@ async function criarTipoIngresso(req, res) {
 //  - o campo "tipo" é recalculado a partir do valor (pago/gratuito); o texto
 //    enviado pelo cliente é ignorado
 //  - limite_por_cpf null remove o limite (inclusive o limite_um_por_cpf antigo)
+//  - (branch 179) depois de salvar, reavalia os alertas de ingresso acabando:
+//    níveis que deixaram de valer (ex.: aumentou a quantidade) são liberados
+//    para o produtor voltar a receber os avisos
 // ====================================================
 async function atualizarTipoIngresso(req, res) {
     const usuarioId = req.usuario?.id;
@@ -986,6 +1011,15 @@ async function atualizarTipoIngresso(req, res) {
                 id,
             ]
         );
+
+        // ── Alertas de ingresso acabando (branch 179) ──
+        // Se o produtor aumentou a quantidade, libera os avisos que deixaram de valer.
+        // Se falhar, a edição já foi salva e não é afetada.
+        try {
+            await require("../services/notificacaoService").reavaliarAlertasIngresso(id);
+        } catch (e) {
+            console.error("Erro ao reavaliar alertas de ingresso:", e.message);
+        }
 
         res.json({ mensagem: "Tipo de ingresso atualizado com sucesso." });
     } catch (err) {

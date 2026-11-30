@@ -47,6 +47,7 @@
       }
       .ev-principal { display: contents; }
 
+      .ev-layout .lotacao-evento,
       .ev-layout .ingressos-disponiveis,
       .ev-layout .mapa-setores,
       .ev-layout .sobre-evento,
@@ -61,6 +62,7 @@
         margin: 0 !important;
         box-sizing: border-box;
       }
+      .ev-layout .lotacao-evento        { order: 0; }
       .ev-layout .ingressos-disponiveis { border-right: 0 !important; padding-right: 0 !important; order: 1; }
       .ev-layout .mapa-setores          { order: 2; }
       .ev-layout .compra-ingresso       { border-left: 0 !important; order: 3; }
@@ -83,6 +85,7 @@
           grid-row: 1;
           min-width: 0;
         }
+        .ev-layout .lotacao-evento,
         .ev-layout .ingressos-disponiveis,
         .ev-layout .mapa-setores,
         .ev-layout .sobre-evento,
@@ -98,6 +101,44 @@
           align-self: start;
         }
       }
+
+
+      /* ===== LOTAÇÃO DO EVENTO (barra) =====
+         Cores por nível: normal (roxo), últimas vagas (laranja), esgotado (verde). */
+      .lotacao-evento {
+        --lot-cor: #6c1dce;
+        padding: 16px 20px;
+        background: #f8f6fd;
+        border: 1px solid #e4dcf7;
+        border-radius: 14px;
+      }
+      .lotacao-evento[data-nivel="ultimas"]  { --lot-cor: #b45309; }
+      .lotacao-evento[data-nivel="esgotado"] { --lot-cor: #16a34a; }
+
+      .lotacao-topo {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      .lotacao-titulo { font-size: 14px; font-weight: 700; color: #1a1530; }
+      .lotacao-titulo i { color: var(--lot-cor); margin-right: 6px; }
+      .lotacao-selo { font-size: 13px; font-weight: 700; color: var(--lot-cor); }
+
+      .lotacao-trilho {
+        height: 8px;
+        background: #e4dcf7;
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      .lotacao-preenchimento {
+        height: 100%;
+        width: 0;
+        background: var(--lot-cor);
+        border-radius: 999px;
+        transition: width .6s ease;
+      }
+      .lotacao-texto { margin: 8px 0 0; font-size: 13px; color: #5d5873; }
 
 
       /* ===== TRANSPARÊNCIA TOTAL: cartão com ícone ===== */
@@ -281,8 +322,22 @@
       <!-- CONTEÚDO -->
       <div class="ev-layout">
 
-        <!-- COLUNA PRINCIPAL: ingressos, mapa, sobre, organizador e transparência -->
+        <!-- COLUNA PRINCIPAL: lotação, ingressos, mapa, sobre, organizador e transparência -->
         <div class="ev-principal">
+
+          <!-- Lotação do evento (preenchida por detalhesEventos.js: renderizarBarraLotacao) -->
+          <section class="lotacao-evento" id="lotacao-evento" style="display: none" aria-live="polite">
+            <div class="lotacao-topo">
+              <span class="lotacao-titulo"><i class="fa-solid fa-ticket"></i> Lotação do evento</span>
+              <span class="lotacao-selo" id="lotacao-selo"></span>
+            </div>
+            <div class="lotacao-trilho" id="lotacao-trilho" role="progressbar"
+                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="lotacao-preenchimento" id="lotacao-preenchimento"></div>
+            </div>
+            <p class="lotacao-texto" id="lotacao-texto"></p>
+          </section>
+
           <!-- Ingressos -->
           <section class="ingressos-disponiveis">
             <span class="rotulo-secao">Setores</span>

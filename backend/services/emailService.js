@@ -69,11 +69,12 @@ async function enviarEmailIngresso(dados) {
         nomeCliente, emailCliente, pedido_id, nomeEvento,
         dataEvento, horaEvento, localEvento, nomeIngresso,
         quantidade, subtotal, taxaServico, totalPago,
-        forma_pagamento, ingressos = [],
+        forma_pagamento, ingressos = [], cortesia = false,
     } = dados;
 
     const formaPagamentoLabel = {
-        credito: "Cartão de Crédito", pix: "PIX", boleto: "Boleto Bancário",
+        credito: "Cartão de Crédito", debito: "Cartão de Débito", pix: "PIX", boleto: "Boleto Bancário",
+        cortesia: "Cortesia", gratuito: "Gratuito",
     }[forma_pagamento] || forma_pagamento;
 
     const ingressosHtml = await Promise.all(
@@ -101,8 +102,9 @@ async function enviarEmailIngresso(dados) {
       <tr><td style="padding:32px 40px 0;">
         <p style="font-size:16px;color:#333;margin:0;">Olá, <strong>${nomeCliente}</strong>!</p>
         <p style="font-size:15px;color:#555;margin:10px 0 0;line-height:1.6;">
-          Seu pagamento foi <span style="color:#27ae60;font-weight:700;">aprovado</span>
-          e seus ingressos estão prontos. Apresente o QR Code na entrada do evento.
+          ${cortesia
+            ? `Seus ingressos de <span style="color:#6c2bd9;font-weight:700;">cortesia</span> foram gerados e estão prontos. Apresente o QR Code na entrada do evento.`
+            : `Seu pagamento foi <span style="color:#27ae60;font-weight:700;">aprovado</span> e seus ingressos estão prontos. Apresente o QR Code na entrada do evento.`}
         </p>
       </td></tr>
 

@@ -1,13 +1,15 @@
+"use strict";
+
 /**
  * Login / cadastro com Google
  *
  * Rota: POST /usuarios/google
  * Body: { credential: "<ID token do Google>" }
  *
- * Resposta (mesmo formato que o Login.js espera no concluirLogin):
- *   { id, token, nome_completo, foto_perfil, email }
+ * Resposta (mesmo formato do login normal depois do 2FA):
+ *   { id, token, nome_completo, email, telefone, foto_perfil, role }
  *
- * Dependência: npm i google-auth-library
+ * Dependência: google-auth-library
  * Variáveis de ambiente: GOOGLE_CLIENT_ID, JWT_SECRET
  */
 
@@ -17,6 +19,10 @@ const db = require("../db/db_config");
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
+
+/* ════════════════════════════════════════
+   HELPERS
+════════════════════════════════════════ */
 
 /*
  * db.query pode devolver { rows } (pg) ou o array direto,
@@ -28,21 +34,59 @@ function linhas(resultado) {
         : (resultado && resultado.rows) || [];
 }
 
-
-async function buscarUsuario(googleId, email) {
-
-    const resultado = await db.query(
-        "SELECT * FROM usuarios WHERE google_id = ? OR email = ? LIMIT 1",
-        [googleId, email]
+async function buscarPorGoogleId(googleId) {
+    const r = await db.query(
+        "SELECT * FROM usuarios WHERE google_id = ? LIMIT 1",
+        [googleId]
     );
-
-    return linhas(resultado)[0];
+    return linhas(r)[0];
 }
 
+async function buscarPorEmail(email) {
+    const r = await db.query(
+        "SELECT * FROM usuarios WHERE email = ? LIMIT 1",
+        [email]
+    );
+    return linhas(r)[0];
+}
+
+async function buscarPorId(id) {
+    const r = await db.query(
+        "SELECT * FROM usuarios WHERE id = ? LIMIT 1",
+        [id]
+    );
+    return linhas(r)[0];
+}
+
+function detectarNavegador(ua) {
+    if (!ua) return "Desconhecido";
+    if (ua.includes("Firefox")) return "Firefox";
+    if (ua.includes("Edg")) return "Edge";
+    if (ua.includes("Chrome")) return "Chrome";
+    if (ua.includes("Safari")) return "Safari";
+    return "Navegador";
+}
+
+function detectarDispositivo(ua) {
+    if (!ua) return "Desktop";
+    return /Mobi|Android/i.test(ua) ? "Mobile" : "Desktop";
+}
+
+
+/* ════════════════════════════════════════
+   LOGIN / CADASTRO COM GOOGLE
+════════════════════════════════════════ */
 
 exports.loginGoogle = async (req, res) => {
 
     try {
+
+        if (!process.env.GOOGLE_CLIENT_ID) {
+            console.error("❌ GOOGLE_CLIENT_ID não configurado no .env");
+            return res.status(500).json({
+                erro: "Login com Google não está configurado no servidor."
+            });
+        }
 
         const { credential } = req.body || {};
 
@@ -72,26 +116,58 @@ exports.loginGoogle = async (req, res) => {
         }
 
 
-        let usuario = await buscarUsuario(googleId, email);
+        /* 1) Procura primeiro pelo google_id; depois pelo e-mail */
+        let usuario = await buscarPorGoogleId(googleId);
+
+        if (!usuario) {
+            usuario = await buscarPorEmail(email);
+        }
 
 
         if (!usuario) {
 
-            /* Cadastro automático */
-          await db.query(
-    `INSERT INTO usuarios (nome_completo, email, google_id, foto_perfil, verificado)
-     VALUES (?, ?, ?, ?, ?)`,
-    [nome, email, googleId, foto, 1]
-);
-            usuario = await buscarUsuario(googleId, email);
+            /* ── Cadastro automático ── */
+            try {
+
+                await db.query(
+                    `INSERT INTO usuarios
+                        (nome_completo, email, google_id, foto_perfil, verificado)
+                     VALUES (?, ?, ?, ?, ?)`,
+                    [nome, email, googleId, foto, 1]
+                );
+
+            } catch (errInsert) {
+
+                /*
+                 * 23505 = violação de UNIQUE (duas requisições ao
+                 * mesmo tempo criando o mesmo usuário). Não é erro:
+                 * é só buscar de novo logo abaixo.
+                 */
+                if (errInsert.code !== "23505") {
+                    throw errInsert;
+                }
+            }
+
+            usuario = await buscarPorGoogleId(googleId)
+                   || await buscarPorEmail(email);
 
         } else if (!usuario.google_id) {
 
-            /* Conta já existia por e-mail/senha: vincula o Google a ela */
+            /*
+             * Conta já existia por e-mail/senha: vincula o Google a ela.
+             * O Google já confirmou o e-mail, então marca como verificada
+             * e aproveita a foto se a conta ainda não tinha uma.
+             */
             await db.query(
-                "UPDATE usuarios SET google_id = ? WHERE id = ?",
-                [googleId, usuario.id]
+                `UPDATE usuarios
+                    SET google_id = ?,
+                        foto_perfil = COALESCE(foto_perfil, ?),
+                        verificado = 1
+                  WHERE id = ?`,
+                [googleId, foto, usuario.id]
             );
+
+            usuario = await buscarPorId(usuario.id);
         }
 
 
@@ -100,28 +176,89 @@ exports.loginGoogle = async (req, res) => {
         }
 
 
+        /* ── Respeita o bloqueio temporário de conta ── */
+        if (usuario.bloqueado_ate) {
+
+            const bloqueadoAte = new Date(usuario.bloqueado_ate);
+
+            if (bloqueadoAte > new Date()) {
+
+                const minutosRestantes = Math.max(
+                    1,
+                    Math.ceil((bloqueadoAte - new Date()) / 60000)
+                );
+
+                return res.status(429).json({
+                    erro: "Conta bloqueada temporariamente.",
+                    bloqueado: true,
+                    minutosRestantes,
+                    mensagem:
+                        `Conta bloqueada temporariamente. Tente novamente em ${minutosRestantes} minuto(s) ou entre em contato com o suporte.`,
+                    suporte: true
+                });
+            }
+        }
+
+
+        /* ── Login concluído: zera tentativas de senha ── */
+        await db.query(
+            `UPDATE usuarios
+                SET tentativas_login = 0,
+                    bloqueado_ate = NULL,
+                    ultima_tentativa = NULL
+              WHERE id = ?`,
+            [usuario.id]
+        ).catch(() => { });
+
+
         /*
-         * IMPORTANTE: gere o token do mesmo jeito que o
-         * authController.loginUsuario (mesmo payload e expiração),
-         * senão o middleware de autenticação pode rejeitá-lo.
+         * Token no MESMO formato do authController.finalizarLogin
+         * (id, email, role, 2h), senão rotas de admin e outros
+         * middlewares rejeitam o token do Google.
          */
         const token = jwt.sign(
-            { id: usuario.id, email: usuario.email },
+            {
+                id: usuario.id,
+                email: usuario.email,
+                role: usuario.role
+            },
             process.env.JWT_SECRET,
-            { expiresIn: "1d" }
+            { expiresIn: "2h" }
         );
+
+
+        /* ── Registra o acesso no histórico ── */
+        const ua = req.headers["user-agent"] || "";
+
+        const ip = String(
+            req.headers["x-forwarded-for"] ||
+            req.socket?.remoteAddress ||
+            "—"
+        ).slice(0, 64);
+
+        const navegador = detectarNavegador(ua);
+        const dispositivo = `${navegador} — ${detectarDispositivo(ua)}`;
+
+        await db.query(
+            `INSERT INTO login_historico
+                (usuario_id, ip, dispositivo, navegador)
+             VALUES (?, ?, ?, ?)`,
+            [usuario.id, ip, dispositivo, navegador]
+        ).catch(() => { });
 
 
         return res.json({
             id: usuario.id,
             token,
             nome_completo: usuario.nome_completo || nome,
+            email: usuario.email,
+            telefone: usuario.telefone || "",
             foto_perfil: usuario.foto_perfil || foto || "",
-            email: usuario.email
+            role: usuario.role
         });
 
 
-    }      catch (err) {
+    } catch (err) {
 
         console.error("❌ Erro no login com Google:", err.message);
 

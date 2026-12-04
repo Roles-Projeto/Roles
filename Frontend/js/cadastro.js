@@ -1,7 +1,8 @@
 // ========================
 // CONFIG API
 // ========================
-const API_URL = window.API_BASE || "http://localhost:3000";
+const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+const API_URL = isLocal ? "http://localhost:3000" : window.location.origin;
 
 // ========================
 // DEBUG INICIAL
@@ -20,7 +21,7 @@ const erroNome = document.getElementById("erroNome");
 const erroEmail = document.getElementById("erroEmail");
 const erroSenha = document.getElementById("erroSenha");
 const erroConfirmar = document.getElementById("erroConfirmar");
-
+const erroCpf = document.getElementById("erroCpf"); 
 // ========================
 // ELEMENTOS MODAL
 // ========================
@@ -229,6 +230,57 @@ mascaraTelefone(
 );
 
 // ========================
+// MÁSCARA CPF
+// ========================
+function mascaraCPF(input) {
+
+    if (!input) return;
+
+    input.addEventListener("input", () => {
+
+        let valor =
+            input.value
+                .replace(/\D/g, "")
+                .slice(0, 11);
+
+        valor = valor.replace(/(\d{3})(\d)/, "$1.$2");
+        valor = valor.replace(/(\d{3})(\d)/, "$1.$2");
+        valor = valor.replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+
+        input.value = valor;
+    });
+}
+
+mascaraCPF(
+    document.getElementById("cpf")
+);
+
+// ========================
+// VALIDAR CPF
+// ========================
+function validarCPF(cpf) {
+
+    cpf = cpf.replace(/\D/g, "");
+
+    if (cpf.length !== 11) return false;
+    if (/^(\d)\1{10}$/.test(cpf)) return false;
+
+    let soma = 0;
+    for (let i = 0; i < 9; i++) soma += parseInt(cpf[i]) * (10 - i);
+    let resto = (soma * 10) % 11;
+    if (resto === 10 || resto === 11) resto = 0;
+    if (resto !== parseInt(cpf[9])) return false;
+
+    soma = 0;
+    for (let i = 0; i < 10; i++) soma += parseInt(cpf[i]) * (11 - i);
+    resto = (soma * 10) % 11;
+    if (resto === 10 || resto === 11) resto = 0;
+    if (resto !== parseInt(cpf[10])) return false;
+
+    return true;
+}
+
+// ========================
 // BOTÃO LOADING
 // ========================
 function setBtnCriarLoading(loading) {
@@ -258,6 +310,7 @@ function limparErros() {
     erroEmail.textContent = "";
     erroSenha.textContent = "";
     erroConfirmar.textContent = "";
+    erroCpf.textContent = ""; 
 
     document.querySelectorAll("input")
         .forEach(input => {
@@ -281,13 +334,13 @@ form.addEventListener("submit", async (e) => {
             .value
             .trim();
 
+    const cpf =
+         document.getElementById("cpf")
+        .value
+        .trim();
+
     const email =
         document.getElementById("email")
-            .value
-            .trim();
-
-    const confirmarEmail =
-        document.getElementById("confirmarEmail")
             .value
             .trim();
 
@@ -337,16 +390,16 @@ form.addEventListener("submit", async (e) => {
         temErro = true;
     }
 
-    if (email !== confirmarEmail) {
+   if (!validarCPF(cpf)) {
 
-        erroEmail.textContent =
-            "Os e-mails não coincidem";
+    erroCpf.textContent =
+        "CPF inválido. Verifique os números digitados.";
 
-        document.getElementById("confirmarEmail")
-            .classList.add("erro-input");
+    document.getElementById("cpf")
+        .classList.add("erro-input");
 
-        temErro = true;
-    }
+    temErro = true;
+}
 
     const senhaRegex =
         /^(?=.*[A-Za-z])(?=.*\d)(?=.*[@$!%*#?&]).{8,}$/;
@@ -395,11 +448,12 @@ form.addEventListener("submit", async (e) => {
                 },
 
                 body: JSON.stringify({
-                    nome_completo,
-                    email,
-                    telefone,
-                    senha
-                })
+    nome_completo,
+    email,
+    telefone,
+    cpf,        // ADICIONAR
+    senha
+})
             }
         );
 
@@ -827,3 +881,201 @@ inputCodigo.addEventListener(
                 .slice(0, 6);
     }
 );
+
+// ==================================================
+// CADASTRO / LOGIN COM GOOGLE
+// ==================================================
+
+/*
+ * O Client ID vem do config.js:
+ *
+ *   window.GOOGLE_CLIENT_ID = "xxxx.apps.googleusercontent.com";
+ *
+ * O backend (POST /usuarios/google) valida o token do Google,
+ * cria a conta se ainda não existir e devolve o token do Rolês.
+ */
+
+function mostrarNotificacaoGoogle(mensagem, tipo = "erro") {
+
+    const el = document.getElementById("notificacaoGoogle");
+
+    if (!el) {
+        alert(mensagem);
+        return;
+    }
+
+    const icones = {
+        sucesso: "fa-circle-check",
+        erro: "fa-circle-exclamation",
+        aviso: "fa-triangle-exclamation"
+    };
+
+    const icone = document.createElement("i");
+    icone.className = `fa-solid ${icones[tipo] || icones.erro}`;
+
+    const texto = document.createElement("span");
+    texto.textContent = mensagem;
+
+    el.className = `notificacao ativa ${tipo}`;
+    el.replaceChildren(icone, texto);
+}
+
+function concluirLoginGoogle(data) {
+
+    if (!data || !data.token) {
+
+        mostrarNotificacaoGoogle(
+            "Não foi possível concluir o cadastro com o Google.",
+            "erro"
+        );
+
+        return;
+    }
+
+    // Mesmas chaves que o Login.js grava depois do login normal
+    localStorage.setItem("userIsLoggedIn", "true");
+    localStorage.setItem("userType", "usuario");
+    localStorage.setItem("userId", data.id);
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("profileName", data.nome_completo || "Cliente Rolês");
+    localStorage.setItem("profileEmail", data.email || "");
+
+    if (data.foto_perfil) {
+        localStorage.setItem("profilePhotoUrl", data.foto_perfil);
+    } else {
+        localStorage.removeItem("profilePhotoUrl");
+    }
+
+    // Só aceita redirecionamento para dentro do próprio site
+    const redirect =
+        new URLSearchParams(window.location.search).get("redirect");
+
+    if (redirect && redirect.startsWith("/") && !redirect.startsWith("//")) {
+        window.location.href = redirect;
+    } else {
+        window.location.href = "../index.html";
+    }
+}
+
+async function cadastrarComGoogle(resposta) {
+
+    if (!resposta || !resposta.credential) {
+
+        mostrarNotificacaoGoogle(
+            "Não foi possível obter a credencial do Google.",
+            "erro"
+        );
+
+        return;
+    }
+
+    try {
+
+        const response = await fetch(
+            `${API_URL}/usuarios/google`,
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    credential: resposta.credential
+                })
+            }
+        );
+
+        let data = {};
+
+        try {
+
+            data = await response.json();
+
+        } catch {
+
+            console.warn("Resposta do Google sem JSON");
+        }
+
+        if (!response.ok) {
+
+            mostrarNotificacaoGoogle(
+                data.mensagem ||
+                data.erro ||
+                "Não foi possível entrar com o Google.",
+                "erro"
+            );
+
+            return;
+        }
+
+        concluirLoginGoogle(data);
+
+    } catch (err) {
+
+        console.error("❌ Google:", err);
+
+        mostrarNotificacaoGoogle(
+            "Não foi possível conectar ao servidor.",
+            "erro"
+        );
+    }
+}
+
+let tentativasCarregarGoogle = 0;
+
+function iniciarGoogle() {
+
+    const container =
+        document.getElementById("googleBtnContainer");
+
+    if (!container) return;
+
+    if (!window.GOOGLE_CLIENT_ID) {
+
+        console.error(
+            "❌ GOOGLE_CLIENT_ID não definido no config.js."
+        );
+
+        return;
+    }
+
+    // O script do Google carrega de forma assíncrona.
+    // Se ainda não chegou, tenta de novo (até ~10 segundos).
+    if (!window.google || !window.google.accounts) {
+
+        tentativasCarregarGoogle++;
+
+        if (tentativasCarregarGoogle > 50) {
+
+            console.error(
+                "❌ O script do Google não carregou (bloqueador de anúncios?)."
+            );
+
+            return;
+        }
+
+        setTimeout(iniciarGoogle, 200);
+
+        return;
+    }
+
+    google.accounts.id.initialize({
+        client_id: window.GOOGLE_CLIENT_ID,
+        callback: cadastrarComGoogle
+    });
+
+    google.accounts.id.renderButton(
+        container,
+        {
+            theme: "outline",
+            size: "large",
+            text: "signup_with",
+            shape: "pill",
+            locale: "pt-BR",
+            width: Math.max(200, Math.min(320, container.offsetWidth || 320))
+        }
+    );
+}
+
+iniciarGoogle();

@@ -5,10 +5,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Rolês - Home</title>
+
+    <!-- TEMA: aplica o tema salvo ANTES da página pintar (evita flash branco) -->
+    <script>
+        try {
+            document.documentElement.setAttribute(
+                'data-theme',
+                localStorage.getItem('roles_tema') === 'dark' ? 'dark' : 'light'
+            );
+        } catch (e) {}
+    </script>
+
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/frontend/css/footer.css">
     <link rel="stylesheet" href="/frontend/css/header.css">
+    <link rel="stylesheet" href="/frontend/css/tema.css">
     <link rel="stylesheet" href="/frontend/css/style.css">
+    <link rel="stylesheet" href="/frontend/css/tema-home.css">
+
+    <!-- TEMA: script que troca claro/escuro -->
+    <script src="/frontend/js/tema.js"></script>
 </head>
 
 <body>
@@ -48,7 +64,18 @@
             </div>
 
         </section>
-
+  <!-- ================================================
+             RECOMENDADOS PARA VOCÊ (escondida até haver recomendações)
+        ================================================ -->
+        <section class="section-eventos" id="secaoRecomendados" style="display:none">
+            <div class="populares-header container">
+                <h2 class="section-title">Recomendados para você</h2>
+                <p class="section-subtitle">Com base no que você buscou e clicou</p>
+            </div>
+            <div class="eventos-grid container" id="recomendadosGrid">
+                <!-- Cards inseridos dinamicamente pelo Home.js -->
+            </div>
+        </section>
         <!-- ================================================
              CATEGORIAS
         ================================================ -->
@@ -98,6 +125,13 @@
                     <a href="/frontend/categorias/categorias.html?name=Eventos&icon-class=fas%20fa-cocktail" class="card-categoria">
                         <div class="icon"><i class="fas fa-cocktail"></i></div>
                         <h3>Eventos</h3>
+                        <span>0 locais</span>
+                    </a>
+
+                    <!-- NOVA CATEGORIA: Esportes -->
+                    <a href="/frontend/categorias/categorias.html?name=Esportes&icon-class=fas%20fa-futbol" class="card-categoria">
+                        <div class="icon"><i class="fas fa-futbol"></i></div>
+                        <h3>Esportes</h3>
                         <span>0 locais</span>
                     </a>
 
@@ -211,7 +245,7 @@
 
                 <div class="faq-item">
                     <button class="faq-question">
-                        Como faço para cadastrar meu estabelecimento?
+                        Como faço para cadastrar meu estabelecimento ?
                         <span class="faq-arrow">›</span>
                     </button>
                     <div class="faq-answer">
@@ -276,9 +310,11 @@
         <div id="footer-container"></div>
     </footer>
 
-    <script src="/frontend/js/config.js"></script>
+   <script src="/frontend/js/config.js"></script>
+   <script src="/frontend/js/feedback.js"></script>
     <script src="/frontend/js/footer.js" defer></script>
     <script src="/frontend/js/loadHeader.js"></script>
+    <script src="/frontend/js/acessibilidade.js"></script>
     <script src="/frontend/js/Home.js"></script>
     <script src="/frontend/js/filtrohome.js"></script>
 

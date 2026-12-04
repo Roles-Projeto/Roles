@@ -12,6 +12,30 @@ const MAX_POR_COMPRA = 10;
 const QUANTIDADE_HABILITADA = true;
 const MAX_VISIVEL_POR_SETOR = 2;     // ingressos mostrados por setor antes do "Ver mais"
 const LIMITE_DESCRICAO_CURTA = 320;  // acima disso a descrição fica recolhida com "Ler mais"
+const LIMITE_ULTIMAS_VAGAS = 80;     // % vendido a partir do qual a barra mostra "Últimas vagas"
+const INTERVALO_LOTACAO_MS = 30000;  // de quanto em quanto tempo a barra de lotação é atualizada
+
+/* ═══════════════════════════════════════════
+   BENEFÍCIO DE BOAS-VINDAS (1ª e 2ª compra)
+   A regra fica em /frontend/js/beneficios.js. Aqui só mostramos o valor;
+   quem vale de verdade é o cálculo do backend.
+═══════════════════════════════════════════ */
+// Quantas compras PAGAS o usuário já fez (null = desconhecido: sem login ou sem endpoint)
+let COMPRAS_PAGAS = null;
+
+async function carregarStatusBeneficio() {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    try {
+        const res = await fetch(`${API_BASE}/beneficios/status`, {
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) return;
+        const dados = await res.json();
+        const n = Number(dados.comprasPagas);
+        COMPRAS_PAGAS = Number.isFinite(n) ? n : null;
+    } catch (_) { /* sem benefício: tudo segue como antes */ }
+}
 
 /* ═══════════════════════════════════════════
    TEMPLATES DE MAPA
@@ -245,6 +269,64 @@ function atualizarCabecalhoPreco(ingressos) {
 }
 
 /* ═══════════════════════════════════════════
+   LOTAÇÃO DO EVENTO (barra)
+   Usa os mesmos ingressos da lista, então sempre bate com "Restam apenas N".
+═══════════════════════════════════════════ */
+function calcularLotacao(ingressos) {
+    let total = 0;
+    let restantes = 0;
+    ingressos.forEach(i => {
+        total += Number(i.quantidade_total) || 0;
+        restantes += getDisponiveis(i);
+    });
+
+    const vendidos = Math.max(0, total - restantes);
+    const percentual = total > 0 ? Math.round((vendidos / total) * 100) : 0;
+
+    let nivel = 'normal';
+    if (total > 0 && restantes === 0) nivel = 'esgotado';
+    else if (percentual >= LIMITE_ULTIMAS_VAGAS) nivel = 'ultimas';
+
+    const rotulo = { normal: '', ultimas: 'Últimas vagas', esgotado: 'Esgotado' }[nivel];
+    const texto = nivel === 'esgotado'
+        ? `Todos os ${total} ingressos foram vendidos`
+        : `Restam ${restantes} de ${total} ingressos · ${percentual}% vendidos`;
+
+    return { total, restantes, vendidos, percentual, nivel, rotulo, texto };
+}
+
+function renderizarBarraLotacao(ingressos) {
+    const secao = document.getElementById('lotacao-evento');
+    if (!secao) return;
+
+    const l = calcularLotacao(ingressos);
+    if (l.total <= 0) {
+        secao.style.display = 'none';
+        return;
+    }
+
+    secao.style.display = '';
+    secao.dataset.nivel = l.nivel;
+    document.getElementById('lotacao-preenchimento').style.width = `${l.percentual}%`;
+    document.getElementById('lotacao-trilho').setAttribute('aria-valuenow', l.percentual);
+    document.getElementById('lotacao-selo').textContent = l.rotulo;
+    document.getElementById('lotacao-texto').textContent = l.texto;
+}
+
+// "Tempo real": reconsulta o evento de tempos em tempos (só com a aba visível)
+function iniciarAtualizacaoLotacao(eventoId) {
+    setInterval(async () => {
+        if (document.hidden) return;
+        try {
+            const res = await fetch(`${API_URL}/${eventoId}`);
+            if (!res.ok) return;
+            const evento = await res.json();
+            renderizarBarraLotacao(evento.ingressos || []);
+        } catch (_) { /* tenta de novo no próximo ciclo */ }
+    }, INTERVALO_LOTACAO_MS);
+}
+
+/* ═══════════════════════════════════════════
    ESTADO DA COMPRA E RESUMO DE VALORES
 ═══════════════════════════════════════════ */
 function salvarEstadoCompra() {
@@ -315,16 +397,40 @@ function atualizarResumo() {
         return;
     }
 
-    const subtotal = preco * qtd;
-    const taxa = Math.round(subtotal * TAXA_SERVICO * 100) / 100;
+    const calculo = window.Beneficios.calcularPedido({
+        precoUnitario: preco,
+        quantidade: qtd,
+        comprasPagas: COMPRAS_PAGAS ?? 0,
+        elegivel: COMPRAS_PAGAS !== null && !/meia/i.test(e.ingressoNome)
+    });
+    const subtotal = calculo.subtotal;
+    const taxa = calculo.taxa;
 
     const sufixoAssento = numerado && e.assento_rotulos?.length
         ? ` (${e.assento_rotulos.length > 1 ? 'assentos' : 'assento'} ${e.assento_rotulos.join(', ')})`
         : '';
     document.getElementById('resumo-linha-ingresso').textContent = `${qtd}x ${e.ingressoNome}${sufixoAssento}`;
     document.getElementById('resumo-subtotal').textContent = formatarMoeda(subtotal);
-    document.getElementById('resumo-taxa').textContent = formatarMoeda(taxa);
-    total.textContent = formatarMoeda(subtotal + taxa);
+
+    const linhaDesconto = document.getElementById('linha-desconto');
+    if (linhaDesconto) {
+        linhaDesconto.style.display = calculo.beneficio ? '' : 'none';
+        if (calculo.beneficio) {
+            document.getElementById('resumo-desconto-rotulo').textContent =
+                `Desconto de boas-vindas (${Math.round(calculo.beneficio.percentual * 100)}% em 1 ingresso)`;
+            document.getElementById('resumo-desconto').textContent = '- ' + formatarMoeda(calculo.desconto);
+        }
+    }
+
+    const rotuloTaxa = document.getElementById('resumo-taxa-rotulo');
+    if (rotuloTaxa) {
+        rotuloTaxa.textContent = calculo.taxaDispensada > 0
+            ? 'Taxa de serviço (grátis em 1 ingresso)'
+            : 'Taxa de serviço (10%)';
+    }
+    document.getElementById('resumo-taxa').textContent =
+        (calculo.taxaDispensada > 0 && taxa === 0) ? 'Grátis' : formatarMoeda(taxa);
+    total.textContent = formatarMoeda(calculo.total);
     atualizarBarraMobile(total.textContent);
 
     if (bloco) bloco.style.display = '';
@@ -1018,6 +1124,10 @@ async function carregarDetalhesEvento() {
             : [{ titulo: 'Ingresso Geral', tipo: 'gratuito', valor: 0, quantidade_total: 100 }];
 
         atualizarCabecalhoPreco(ingressos);
+
+        // Barra de lotação (usa os ingressos reais do evento; sem ingressos, a barra some)
+        renderizarBarraLotacao(evento.ingressos || []);
+        iniciarAtualizacaoLotacao(eventId);
 
         // Seleciona por padrão o primeiro ingresso que estiver disponível
         const indiceSelecionado = ingressos.findIndex(i => getStatusVendaIngresso(i) === 'disponivel');
@@ -1857,7 +1967,13 @@ async function realizarAcaoComprar() {
     };
 
     localStorage.setItem('eventoSelecionado', JSON.stringify(dadosParaCheckout));
-       window.location.href = '/frontend/detalheseventos/finalizarcompra.html';
+    // Fila de espera: se houver muita gente comprando, mostra a tela de fila antes do checkout
+    const irParaCheckout = () => { window.location.href = '/frontend/detalheseventos/finalizarcompra.html'; };
+    if (window.FilaEspera && dadosParaCheckout.evento_id) {
+        window.FilaEspera.entrar(dadosParaCheckout.evento_id, irParaCheckout);
+    } else {
+        irParaCheckout();
+    }
 }
 
 function inicializarAcaoBotaoComprar() {
@@ -1867,6 +1983,7 @@ function inicializarAcaoBotaoComprar() {
 }
 document.addEventListener('DOMContentLoaded', async function () {
     await carregarDetalhesEvento();
+    carregarStatusBeneficio().then(atualizarResumo);
     inicializarAcaoBotaoComprar();
     inicializarControlesQuantidade();
 

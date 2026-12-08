@@ -23,54 +23,66 @@
         .ag { --roxo:#6c2bd9; --roxo-escuro:#4b1aa6; --roxo-claro:#f3eefe; --texto:#14121f; --suave:#5d5873; --borda:#e5e1f0; --amb:#f59e0b; --amb-bg:#fef3c7; --amb-txt:#92400e;
               background:var(--bg-secundario); color:var(--texto); padding:40px 20px 56px; line-height:1.5; }
         .ag * { box-sizing:border-box; }
-        .ag-col { max-width:520px; margin:0 auto; text-align:center; }
-        .ag-icone { width:52px; height:52px; border-radius:50%; background:var(--amb-bg); color:var(--amb-txt); display:flex; align-items:center; justify-content:center; margin:0 auto 12px; font-size:22px; }
-        .ag-titulo { margin:0 0 6px; font-size:26px; line-height:1.2; font-weight:700; }
-        .ag-sub { margin:0; color:var(--suave); font-size:15px; }
+        .ag-col { max-width:920px; margin:0 auto; }
 
-        .ag-passos { display:flex; justify-content:center; align-items:flex-start; margin:24px 0; }
-        .ag-passo { width:96px; }
-        .ag-bola { width:28px; height:28px; border-radius:50%; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; background:var(--card); border:2px solid var(--borda); color:var(--suave); }
-        .ag-passo.ok .ag-bola { background:var(--roxo); border-color:var(--roxo); color:#fff; }
-        .ag-passo.agora .ag-bola { background:var(--amb-bg); border-color:var(--amb); color:var(--amb-txt); }
-        .ag-passo p { margin:6px 0 0; font-size:13px; color:var(--suave); }
-        .ag-passo.agora p { color:var(--texto); font-weight:600; }
-        .ag-linha { flex:1; max-width:52px; height:2px; margin-top:13px; background:var(--borda); }
-        .ag-linha.ok { background:var(--roxo); }
+        .ag-grade { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px; align-items:start; }
 
-        .ag-cartao { background:var(--card); border:1px solid var(--borda); border-radius:14px; padding:16px; text-align:left; }
-        .ag-evento { display:flex; gap:14px; align-items:center; margin-bottom:12px; border-color:#cfc6e8; }
-        .ag-img { flex:none; width:80px; height:80px; border-radius:10px; background:var(--roxo-claro); color:var(--roxo); display:flex; align-items:center; justify-content:center; font-size:26px; overflow:hidden; }
+        .ag-selo { display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:99px; background:var(--amb-bg); color:var(--amb-txt); font-size:13px; font-weight:700; }
+        .ag-titulo { margin:8px 0 6px; font-size:28px; line-height:1.2; font-weight:700; }
+        .ag-sub { margin:0 0 24px; color:var(--suave); font-size:15px; }
+
+        .ag-tempo { display:flex; flex-direction:column; }
+        .ag-etapa { display:flex; gap:14px; }
+        .ag-trilho { display:flex; flex-direction:column; align-items:center; }
+        .ag-bola { flex:none; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; background:var(--card); border:2px solid var(--borda); color:var(--suave); }
+        .ag-etapa.ok .ag-bola { background:var(--roxo); border-color:var(--roxo); color:#fff; }
+        .ag-etapa.agora .ag-bola { background:var(--amb-bg); border-color:var(--amb); color:var(--amb-txt); animation:ag-pulso 1.8s ease-out infinite; }
+        @keyframes ag-pulso { 0% { box-shadow:0 0 0 0 rgba(245,158,11,.5); } 100% { box-shadow:0 0 0 10px rgba(245,158,11,0); } }
+        @media (prefers-reduced-motion:reduce) { .ag-etapa.agora .ag-bola { animation:none; } }
+        .ag-fio { width:2px; flex:1; min-height:34px; background:var(--borda); margin:4px 0; }
+        .ag-etapa.ok .ag-fio { background:var(--roxo); }
+        .ag-etapa-txt { padding-bottom:18px; }
+        .ag-etapa:last-child .ag-etapa-txt { padding-bottom:0; }
+        .ag-etapa-txt h2 { margin:3px 0 2px; font-size:15px; font-weight:700; color:var(--suave); }
+        .ag-etapa.ok .ag-etapa-txt h2, .ag-etapa.agora .ag-etapa-txt h2 { color:var(--texto); }
+        .ag-etapa-txt p { margin:0; font-size:13.5px; color:var(--suave); }
+        .ag-prazo { display:inline-flex; align-items:center; gap:6px; margin-top:6px; padding:4px 10px; border-radius:8px; background:var(--amb-bg); color:var(--amb-txt); font-size:13px; font-weight:700; }
+
+        .ag-rotulo { margin:0 0 8px; font-size:12px; font-weight:700; letter-spacing:.4px; color:var(--suave); text-transform:uppercase; }
+        .ag-cartao { background:var(--card); border:1px solid var(--borda); border-radius:14px; overflow:hidden; }
+        .ag-img { position:relative; width:100%; height:170px; background:var(--roxo-claro); color:var(--roxo); display:flex; align-items:center; justify-content:center; font-size:32px; overflow:hidden; }
         .ag-img img { width:100%; height:100%; object-fit:cover; display:block; }
-        .ag-info { min-width:0; }
-        .ag-tipo { margin:0; font-size:12px; color:var(--suave); }
-        .ag-nome { margin:0 0 4px; font-size:19px; font-weight:700; line-height:1.25; word-break:break-word; }
-        .ag-meta { margin:0; font-size:14px; font-weight:600; color:var(--texto); }
+        .ag-img-selo { position:absolute; left:10px; top:10px; padding:3px 10px; border-radius:99px; background:var(--amb-bg); color:var(--amb-txt); font-size:12px; font-weight:700; line-height:1.4; }
+        .ag-info { padding:14px 16px 16px; min-width:0; }
+        .ag-tipo { margin:0; font-size:12px; font-weight:700; color:var(--roxo); text-transform:uppercase; letter-spacing:.4px; }
+        .ag-nome { margin:2px 0 8px; font-size:19px; font-weight:700; line-height:1.25; word-break:break-word; }
+        .ag-meta { margin:0 0 4px; font-size:14px; color:var(--suave); }
         .ag-meta i { color:var(--roxo); width:18px; text-align:center; margin-right:4px; }
 
-        .ag-enq { margin-bottom:20px; }
+        .ag-enq { margin-top:20px; padding:16px; }
         .ag-enq h2 { margin:0 0 8px; font-size:14px; font-weight:700; }
         .ag-enq p { margin:0 0 6px; font-size:13.5px; color:var(--suave); }
         .ag-enq p:last-child { margin-bottom:0; }
         .ag-enq i { color:var(--roxo); width:18px; text-align:center; margin-right:4px; }
 
-        .ag-acoes { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
-        .ag-btn { display:inline-flex; align-items:center; gap:8px; padding:12px 22px; border-radius:10px; font-size:15px; font-weight:700; text-decoration:none; border:2px solid var(--roxo); cursor:pointer; transition:background-color .15s; }
+        .ag-acoes { display:flex; flex-direction:column; gap:10px; margin-top:14px; }
+        .ag-btn { display:flex; align-items:center; justify-content:center; gap:8px; padding:12px 22px; border-radius:10px; font-size:15px; font-weight:700; text-decoration:none; border:2px solid var(--roxo); cursor:pointer; transition:background-color .15s; }
         .ag-btn.prim { background:var(--roxo); color:#fff; }
         .ag-btn.prim:hover { background:var(--roxo-escuro); border-color:var(--roxo-escuro); }
         .ag-btn.sec { background:var(--card); color:var(--roxo); }
         .ag-btn.sec:hover { background:var(--roxo-claro); }
         .ag-btn:focus-visible, .ag-ajuda a:focus-visible { outline:3px solid #b79af0; outline-offset:2px; }
-        .ag-ajuda { margin:18px 0 0; font-size:14px; color:var(--suave); }
+        .ag-ajuda { margin:14px 0 0; font-size:14px; color:var(--suave); }
         .ag-ajuda a { color:var(--roxo); font-weight:600; }
         [hidden] { display:none !important; }
 
+        @media (max-width:760px) {
+            .ag-grade { grid-template-columns:minmax(0,1fr); gap:24px; }
+        }
         @media (max-width:480px) {
             .ag { padding:28px 16px 40px; }
-            .ag-titulo { font-size:22px; }
-            .ag-passo { width:80px; }
-            .ag-img { width:64px; height:64px; }
-            .ag-btn { width:100%; justify-content:center; }
+            .ag-titulo { font-size:23px; }
+            .ag-img { height:140px; }
         }
     </style>
 </head>
@@ -79,38 +91,64 @@
 
     <main class="ag">
         <div class="ag-col">
-            <div class="ag-icone"><i class="fa-regular fa-clock" aria-hidden="true"></i></div>
-            <h1 class="ag-titulo" id="titulo">Seu cadastro está em análise</h1>
-            <p class="ag-sub" id="intro"></p>
+            <div class="ag-grade">
 
-            <div class="ag-passos" aria-label="Etapas do cadastro">
-                <div class="ag-passo ok"><div class="ag-bola">✓</div><p>Recebido</p></div>
-                <div class="ag-linha ok"></div>
-                <div class="ag-passo agora"><div class="ag-bola">2</div><p>Em análise</p></div>
-                <div class="ag-linha"></div>
-                <div class="ag-passo"><div class="ag-bola">3</div><p>Publicado</p></div>
-            </div>
+                <div>
+                    <span class="ag-selo"><i class="fa-regular fa-clock" aria-hidden="true"></i>Em análise</span>
+                    <h1 class="ag-titulo" id="titulo">Seu cadastro está em análise</h1>
+                    <p class="ag-sub" id="intro"></p>
 
-            <section class="ag-cartao ag-evento" aria-label="Resumo do cadastro">
-                <div class="ag-img" id="ag-img"><i class="fa-regular fa-image" aria-hidden="true"></i></div>
-                <div class="ag-info">
-                    <p class="ag-tipo" id="ag-tipo">Evento</p>
-                    <p class="ag-nome" id="nome-cadastro"></p>
-                    <p class="ag-meta" id="ag-data" hidden><i class="fa-regular fa-calendar" aria-hidden="true"></i><span></span></p>
-                    <p class="ag-meta" id="ag-local" hidden><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span></span></p>
+                    <div class="ag-tempo" aria-label="Etapas do cadastro">
+                        <div class="ag-etapa ok">
+                            <div class="ag-trilho"><div class="ag-bola"><i class="fa-solid fa-check" aria-hidden="true"></i></div><div class="ag-fio"></div></div>
+                            <div class="ag-etapa-txt">
+                                <h2>Recebido</h2>
+                                <p>Seu cadastro chegou até a gente.</p>
+                            </div>
+                        </div>
+                        <div class="ag-etapa agora">
+                            <div class="ag-trilho"><div class="ag-bola">2</div><div class="ag-fio"></div></div>
+                            <div class="ag-etapa-txt">
+                                <h2>Em análise</h2>
+                                <p>Um administrador revisa as informações.</p>
+                                <span class="ag-prazo"><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i><span id="prazo"></span></span>
+                            </div>
+                        </div>
+                        <div class="ag-etapa">
+                            <div class="ag-trilho"><div class="ag-bola">3</div></div>
+                            <div class="ag-etapa-txt">
+                                <h2>Publicado</h2>
+                                <p id="publicado-txt"></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <section class="ag-cartao ag-enq">
+                        <h2>Enquanto isso</h2>
+                        <div id="avisos"></div>
+                    </section>
                 </div>
-            </section>
 
-            <section class="ag-cartao ag-enq">
-                <h2>Enquanto isso</h2>
-                <div id="avisos"></div>
-            </section>
+                <div>
+                    <p class="ag-rotulo">Resumo do cadastro</p>
+                    <section class="ag-cartao" aria-label="Resumo do cadastro">
+                        <div class="ag-img" id="ag-img"><i class="fa-regular fa-image" aria-hidden="true"></i></div>
+                        <div class="ag-info">
+                            <p class="ag-tipo" id="ag-tipo">Evento</p>
+                            <p class="ag-nome" id="nome-cadastro"></p>
+                            <p class="ag-meta" id="ag-data" hidden><i class="fa-regular fa-calendar" aria-hidden="true"></i><span></span></p>
+                            <p class="ag-meta" id="ag-local" hidden><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span></span></p>
+                        </div>
+                    </section>
 
-            <div class="ag-acoes">
-                <a class="ag-btn prim" id="btn-editar" href="#" hidden><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>Editar evento</a>
-                <a class="ag-btn sec" id="btn-painel" href="#">Ir para o meu painel</a>
+                    <div class="ag-acoes">
+                        <a class="ag-btn prim" id="btn-painel" href="#">Ir para o meu painel</a>
+                        <a class="ag-btn sec" id="btn-editar" href="#" hidden><i class="fa-solid fa-plus" aria-hidden="true"></i>Criar novo evento</a>
+                    </div>
+                    <p class="ag-ajuda">Ficou com dúvida? <a href="/frontend/contato/contato.html">Fale com a gente</a></p>
+                </div>
+
             </div>
-            <p class="ag-ajuda">Ficou com dúvida? <a href="/frontend/contato/contato.html">Fale com a gente</a></p>
         </div>
     </main>
 
@@ -125,10 +163,10 @@
     <script>
         // Caminho do painel do organizador.
         var URL_PAINEL = "../dashboard/dashboard.html";
-        // Caminho da edição de evento. Use {id} onde entra o id do evento.
-        // Enquanto estiver vazio, o botão "Editar evento" leva para o painel.
-        // Exemplo: "../criareventos/criareventos.html?editar={id}"
-        var URL_EDITAR = "";
+        // Caminho da página de criar evento.
+        var URL_CRIAR = "../criareventos/criareventos.html";
+        // Prazo mostrado na etapa "Em análise".
+        var PRAZO_APROVACAO = "Prazo de aprovação: até 3 dias úteis";
 
         (function () {
             var params = new URLSearchParams(window.location.search);
@@ -150,16 +188,17 @@
                     rotulo: "Evento", padrao: "Seu evento",
                     titulo: "Seu evento está em análise",
                     intro: "Avisamos quando um administrador terminar a revisão.",
+                    publicado: "Vai para o site com as vendas abertas.",
                     avisos: [
-                        ["fa-regular fa-eye-slash", "O evento não aparece nas buscas"],
-                        ["fa-solid fa-ticket", "A venda de ingressos começa após a aprovação"],
-                        ["fa-regular fa-pen-to-square", "Você pode corrigir qualquer informação com o botão abaixo"]
+                        ["fa-regular fa-eye-slash", "O evento não aparece nas buscas até ser aprovado"],
+                        ["fa-solid fa-ticket", "A venda de ingressos começa após a aprovação"]
                     ]
                 },
                 estabelecimento: {
                     rotulo: "Estabelecimento", padrao: "Seu estabelecimento",
                     titulo: "Seu estabelecimento está em análise",
                     intro: "Avisamos quando um administrador terminar a revisão.",
+                    publicado: "Aparece sozinho no site.",
                     avisos: [
                         ["fa-regular fa-eye-slash", "O estabelecimento não aparece na página de locais nem nas buscas"],
                         ["fa-regular fa-circle-check", "Se for aprovado, ele aparece sozinho no site"]
@@ -171,6 +210,8 @@
             // textContent em tudo: nada que vem da URL ou do navegador é tratado como HTML.
             document.getElementById("titulo").textContent = t.titulo;
             document.getElementById("intro").textContent = t.intro;
+            document.getElementById("prazo").textContent = PRAZO_APROVACAO;
+            document.getElementById("publicado-txt").textContent = t.publicado;
             document.getElementById("ag-tipo").textContent = t.rotulo;
             document.getElementById("nome-cadastro").textContent = nome || t.padrao;
 
@@ -188,6 +229,15 @@
                 var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s || "");
                 if (!m) return null;
                 return { dia: m[3] + "/" + m[2] + "/" + m[1], hora: m[4] + (m[5] === "00" ? "h" : "h" + m[5]), chave: m[1] + m[2] + m[3] };
+            }
+
+            // Selo "Em análise" sobre a imagem do card.
+            function colocarSeloNaImagem() {
+                var box = document.getElementById("ag-img");
+                var selo = document.createElement("span");
+                selo.className = "ag-img-selo";
+                selo.textContent = "Em análise";
+                box.appendChild(selo);
             }
 
             if (d) {
@@ -216,7 +266,12 @@
                 if (src) {
                     var img = document.createElement("img");
                     img.alt = "";
-                    img.onerror = function () { img.remove(); document.getElementById("ag-img").innerHTML = '<i class="fa-regular fa-image" aria-hidden="true"></i>'; };
+                    img.onerror = function () {
+                        img.remove();
+                        var b = document.getElementById("ag-img");
+                        b.innerHTML = '<i class="fa-regular fa-image" aria-hidden="true"></i>';
+                        colocarSeloNaImagem();
+                    };
                     img.src = src;
                     var box = document.getElementById("ag-img");
                     box.textContent = "";
@@ -224,13 +279,12 @@
                 }
             }
 
-            // Botão "Editar evento": vai para a página de edição quando URL_EDITAR e o id
-            // existem; senão leva ao painel, para não ficar sem destino.
+            colocarSeloNaImagem();
+
+            // Botão "Criar novo evento": só para evento, leva à página de criar evento.
             if (tipo === "evento") {
                 var be = document.getElementById("btn-editar");
-                var destino = URL_PAINEL;
-                if (URL_EDITAR && d && d.id) destino = URL_EDITAR.replace("{id}", encodeURIComponent(d.id));
-                be.setAttribute("href", destino);
+                be.setAttribute("href", URL_CRIAR);
                 be.hidden = false;
             }
 

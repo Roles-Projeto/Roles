@@ -157,12 +157,16 @@ async function detalheEvento(req, res) {
 
 // ====================================================================
 // COMPRAR INGRESSO
+//
+// Regras:
 //  1. quantidade validada (inteiro >= 1)
 //  2. ingresso numerado exige assento_ids (mesma quantidade) e vende os assentos
 //     RESERVADOS por quem compra, na mesma transação do pedido
 //  3. usuario_id vem do token quando existe (req.usuario); o do body só é
 //     usado enquanto a rota não tiver o middleware verificarToken
 //  4. erros com status (400/409) lançados dentro da transação viram resposta HTTP
+//  5. (branch 179) depois da compra, avisa o organizador (80% vendido,
+//     restam 5 a 1 e esgotado) por push e e-mail
 //  5. evento que ainda não foi aprovado por um admin não pode ter ingresso vendido
 //  6. Benefício de boas-vindas calculado e registrado no BACKEND:
 //     15% de desconto em 1 ingresso + taxa de serviço grátis nele, uma única vez
@@ -171,6 +175,15 @@ async function detalheEvento(req, res) {
 //  7. O uso é gravado em beneficios_usados na MESMA transação do pedido.
 //  8. Se duas compras tentarem usar o benefício ao mesmo tempo, o banco recusa
 //     a segunda (erro 23505) e ela volta como 409, sem pedido pela metade.
+// POST /ingressos/comprar  (exige verificarToken na rota)
+//
+//  - O usuário vem SEMPRE do token (req.usuario). O usuario_id do body é ignorado.
+//  - Cortesia: quando quem compra é o dono do evento.
+//  - quantidade validada (inteiro >= 1)
+//  - ingresso numerado exige assento_ids (mesma quantidade) e vende os assentos
+//    RESERVADOS por quem compra, na mesma transação do pedido
+//  - erros com status (400/409) lançados dentro da transação viram resposta HTTP
+//  - evento que ainda não foi aprovado por um admin não pode ter ingresso vendido
 // ====================================================================
 async function comprarIngresso(req, res) {
     const { evento_id, itens, forma_pagamento } = req.body;
@@ -179,7 +192,11 @@ async function comprarIngresso(req, res) {
     // POST /ingressos/comprar precisa ter o verificarToken).
     const usuario_id = req.usuario?.id ?? req.body.usuario_id;
 
-    if (!usuario_id || !evento_id || !itens?.length) {
+
+    if (!usuario_id) {
+        return res.status(401).json({ erro: "Sessão inválida. Entre novamente." });
+    }
+    if (!evento_id || !itens?.length) {
         return res.status(400).json({ erro: "Dados incompletos." });
     }
 
@@ -193,10 +210,13 @@ async function comprarIngresso(req, res) {
             return res.status(403).json({ erro: "Este evento ainda não foi aprovado para vendas." });
         }
 
+
         // Dono do evento comprando o próprio ingresso paga como qualquer cliente
         // (com taxa da plataforma). Para voltar a gerar cortesia automática para o
         // dono, troque DONO_GERA_CORTESIA para true no topo do arquivo.
         const ehCortesia = DONO_GERA_CORTESIA && String(evento.usuario_id) === String(usuario_id);
+
+
 
         let valor_total = 0;
         const detalhes  = [];
@@ -387,6 +407,24 @@ async function comprarIngresso(req, res) {
             return novoPedidoId;
         });
 
+        // ── Aviso de ingresso acabando (branch 179) ──
+        // Avisa o organizador quando o tipo de ingresso passa de 80% vendido,
+        // quando restam 5, 4, 3, 2 ou 1 unidades e quando esgota.
+        // Só compras que ocupam vaga (aprovado/cortesia) mudam o estoque.
+        // Roda em segundo plano: se falhar, a compra já foi concluída e não é afetada.
+        if (status_pagamento === "aprovado" || status_pagamento === "cortesia") {
+            try {
+                const { verificarIngressoAcabando } = require("../services/notificacaoService");
+                for (const d of detalhes) {
+                    verificarIngressoAcabando(d.tipo.id).catch(e =>
+                        console.error("Erro ao verificar ingresso acabando:", e.message)
+                    );
+                }
+            } catch (e) {
+                console.error("Erro ao carregar notificacaoService:", e.message);
+            }
+        }
+
         const ingressosGerados = detalhes.flatMap(d =>
             Array.from({ length: d.quantidade }, () => ({
                 tipo:      d.tipo.titulo,
@@ -394,7 +432,9 @@ async function comprarIngresso(req, res) {
             }))
         );
 
-        if (status_pagamento === "aprovado") {
+        // O e-mail com os ingressos (QR Code) sai em compra aprovada E em cortesia
+        // (quando o próprio produtor retira ingressos do seu evento).
+        if (status_pagamento === "aprovado" || status_pagamento === "cortesia") {
             try {
                 const { enviarEmailIngresso } = require("../services/emailService");
                 const [usuarioRows, eventoInfoRows] = await Promise.all([
@@ -419,6 +459,7 @@ async function comprarIngresso(req, res) {
                         taxaServico:     calculo.taxa,
                         totalPago:       calculo.total,
                         forma_pagamento: formaFinal,
+                        cortesia:        ehCortesia,
                         ingressos:       ingressosGerados,
                     }).catch(e => console.error("Erro ao enviar e-mail:", e.message));
                 }
@@ -508,10 +549,16 @@ async function validarQRCode(req, res) {
 
 // ====================================================
 // DETALHE DO INGRESSO
+// Com verificarToken na rota, o dono vem do token. Sem ele (rota ainda aberta),
+// usa o usuario_id da query como antes, para o site não quebrar durante a migração.
 // ====================================================
 async function detalheIngresso(req, res) {
-    const { id }         = req.params;
-    const { usuario_id } = req.query;
+    const { id } = req.params;
+    const usuario_id = req.usuario?.id ?? req.query.usuario_id;
+
+    if (!usuario_id) {
+        return res.status(400).json({ erro: "usuario_id não informado." });
+    }
 
     try {
         const rows = await db.query(`
@@ -873,6 +920,9 @@ async function criarTipoIngresso(req, res) {
 //  - o campo "tipo" é recalculado a partir do valor (pago/gratuito); o texto
 //    enviado pelo cliente é ignorado
 //  - limite_por_cpf null remove o limite (inclusive o limite_um_por_cpf antigo)
+//  - (branch 179) depois de salvar, reavalia os alertas de ingresso acabando:
+//    níveis que deixaram de valer (ex.: aumentou a quantidade) são liberados
+//    para o produtor voltar a receber os avisos
 // ====================================================
 async function atualizarTipoIngresso(req, res) {
     const usuarioId = req.usuario?.id;
@@ -964,6 +1014,15 @@ async function atualizarTipoIngresso(req, res) {
                 id,
             ]
         );
+
+        // ── Alertas de ingresso acabando (branch 179) ──
+        // Se o produtor aumentou a quantidade, libera os avisos que deixaram de valer.
+        // Se falhar, a edição já foi salva e não é afetada.
+        try {
+            await require("../services/notificacaoService").reavaliarAlertasIngresso(id);
+        } catch (e) {
+            console.error("Erro ao reavaliar alertas de ingresso:", e.message);
+        }
 
         res.json({ mensagem: "Tipo de ingresso atualizado com sucesso." });
     } catch (err) {

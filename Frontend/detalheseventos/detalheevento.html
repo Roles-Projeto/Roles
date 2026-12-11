@@ -2,6 +2,18 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
+    <!-- TEMA CLARO/ESCURO: aplica o tema salvo antes de pintar (evita flash branco) -->
+    <script>
+        try {
+            document.documentElement.setAttribute(
+                'data-theme',
+                localStorage.getItem('roles_tema') === 'dark' ? 'dark' : 'light'
+            );
+        } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="/frontend/css/tema.css">
+    <script src="/frontend/js/tema.js"></script>
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Detalhes do Evento | Rolês</title>
     <link
@@ -14,6 +26,8 @@
     />
     <link rel="stylesheet" href="/frontend/css/footer.css" />
     <link rel="stylesheet" href="/frontend/css/detalheseventos.css" />
+    <!-- Barra de lotação do evento (tarefa 183) -->
+    <link rel="stylesheet" href="/frontend/css/lotacaoEvento.css" />
 
     <!-- AJUSTE DE LAYOUT (desktop): ingressos, mapa, sobre e organizador empilhados
          na coluna da esquerda; checkout fixo na direita. Elimina o espaço vazio.
@@ -33,6 +47,7 @@
       }
       .ev-principal { display: contents; }
 
+      .ev-layout .lotacao-evento,
       .ev-layout .ingressos-disponiveis,
       .ev-layout .mapa-setores,
       .ev-layout .sobre-evento,
@@ -47,6 +62,7 @@
         margin: 0 !important;
         box-sizing: border-box;
       }
+      .ev-layout .lotacao-evento        { order: 0; }
       .ev-layout .ingressos-disponiveis { border-right: 0 !important; padding-right: 0 !important; order: 1; }
       .ev-layout .mapa-setores          { order: 2; }
       .ev-layout .compra-ingresso       { border-left: 0 !important; order: 3; }
@@ -69,6 +85,7 @@
           grid-row: 1;
           min-width: 0;
         }
+        .ev-layout .lotacao-evento,
         .ev-layout .ingressos-disponiveis,
         .ev-layout .mapa-setores,
         .ev-layout .sobre-evento,
@@ -86,13 +103,51 @@
       }
 
 
+      /* ===== LOTAÇÃO DO EVENTO (barra) =====
+         Cores por nível: normal (roxo), últimas vagas (laranja), esgotado (verde). */
+      .lotacao-evento {
+        --lot-cor: #6c1dce;
+        padding: 16px 20px;
+        background: #f8f6fd;
+        border: 1px solid #e4dcf7;
+        border-radius: 14px;
+      }
+      .lotacao-evento[data-nivel="ultimas"]  { --lot-cor: #b45309; }
+      .lotacao-evento[data-nivel="esgotado"] { --lot-cor: #16a34a; }
+
+      .lotacao-topo {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      .lotacao-titulo { font-size: 14px; font-weight: 700; color: #1a1530; }
+      .lotacao-titulo i { color: var(--lot-cor); margin-right: 6px; }
+      .lotacao-selo { font-size: 13px; font-weight: 700; color: var(--lot-cor); }
+
+      .lotacao-trilho {
+        height: 8px;
+        background: #e4dcf7;
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      .lotacao-preenchimento {
+        height: 100%;
+        width: 0;
+        background: var(--lot-cor);
+        border-radius: 999px;
+        transition: width .6s ease;
+      }
+      .lotacao-texto { margin: 8px 0 0; font-size: 13px; color: #5d5873; }
+
+
       /* ===== TRANSPARÊNCIA TOTAL: cartão com ícone ===== */
       .ev-layout .card-transparencia {
         display: flex !important;
         align-items: flex-start;
         gap: 18px;
         padding: 22px 26px !important;
-        background: #f6f1ff !important;
+        background: var(--bg-secundario) !important;
         border: 1px solid #e4dcf7 !important;
         border-radius: 16px !important;
       }
@@ -127,7 +182,7 @@
       /* ===== CHECKOUT: cartão com fonte um pouco menor ===== */
       .ev-layout .compra-ingresso .card-garantia-ingresso {
         padding: 26px 26px 20px;
-        background: #fff;
+        background: var(--card);
         border: 1px solid #ebe5f7;
         border-radius: 22px;
         box-shadow: 0 14px 40px rgba(60, 30, 120, 0.10);
@@ -251,11 +306,38 @@
         <button class="botao-comprar-topo" type="button">Comprar ingresso</button>
       </section>
 
+      <!-- LOTAÇÃO DO EVENTO (tarefa 183)
+           Fica oculta até o script lotacaoEvento.js receber os dados da API. -->
+      <section class="lotacao-evento" id="lotacao-evento" hidden>
+        <div class="lotacao-topo">
+          <span class="lotacao-rotulo"><i class="fa-solid fa-ticket"></i> Lotação do evento</span>
+          <span class="lotacao-status" id="lotacao-status"></span>
+        </div>
+        <div class="lotacao-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Lotação do evento">
+          <div class="lotacao-preenchimento" id="lotacao-preenchimento"></div>
+        </div>
+        <p class="lotacao-percentual" id="lotacao-percentual"></p>
+      </section>
+
       <!-- CONTEÚDO -->
       <div class="ev-layout">
 
-        <!-- COLUNA PRINCIPAL: ingressos, mapa, sobre, organizador e transparência -->
+        <!-- COLUNA PRINCIPAL: lotação, ingressos, mapa, sobre, organizador e transparência -->
         <div class="ev-principal">
+
+          <!-- Lotação do evento (preenchida por detalhesEventos.js: renderizarBarraLotacao) -->
+          <section class="lotacao-evento" id="lotacao-evento" style="display: none" aria-live="polite">
+            <div class="lotacao-topo">
+              <span class="lotacao-titulo"><i class="fa-solid fa-ticket"></i> Lotação do evento</span>
+              <span class="lotacao-selo" id="lotacao-selo"></span>
+            </div>
+            <div class="lotacao-trilho" id="lotacao-trilho" role="progressbar"
+                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="lotacao-preenchimento" id="lotacao-preenchimento"></div>
+            </div>
+            <p class="lotacao-texto" id="lotacao-texto"></p>
+          </section>
+
           <!-- Ingressos -->
           <section class="ingressos-disponiveis">
             <span class="rotulo-secao">Setores</span>
@@ -427,9 +509,11 @@
     </main>
 
     <!-- Scripts — apenas uma vez, ordem correta -->
-       <script src="/frontend/js/config.js"></script>
+    <script src="/frontend/js/config.js"></script>
+    <!-- Barra de lotação (tarefa 183): precisa do config.js carregado antes -->
+    <script src="/frontend/js/lotacaoEvento.js"></script>
     <script src="/frontend/js/filaEspera.js"></script>
-   <script src="/frontend/js/feedback.js"></script>
+    <script src="/frontend/js/feedback.js"></script>
     <script src="/frontend/js/footer.js" defer></script>
     <script src="/frontend/js/loadHeader.js"></script>
     <script src="/frontend/js/beneficios.js"></script>
